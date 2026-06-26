@@ -60,6 +60,11 @@ model User {
   notifications  Notification[]
   createdTasks   Task[]       @relation("CreatedByUser")
 
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+  sentMessages   Message[]     @relation("SentMessages")
+  receivedMessages Message[]   @relation("ReceivedMessages")
+
   @@map("users")
 }
 
@@ -204,4 +209,31 @@ model Notification {
   task Task? @relation(fields: [taskId], references: [id])
 
   @@map("notifications")
+}
+
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+
+  @@map("organizations")
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  content    String
+  senderId   String
+  receiverId String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id])
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+
+  @@map("messages")
 }

@@ -5,32 +5,53 @@ import { PrismaService } from '../prisma/prisma.service';
 export class UsersService {
   constructor(private prisma: PrismaService) {}
 
-  async findAll(role?: string) {
+  async findAll(organizationId?: string, role?: string) {
     return this.prisma.user.findMany({
-      where: role ? { role: role as any } : undefined,
+      where: {
+        organizationId: organizationId || undefined,
+        role: role ? (role as any) : undefined,
+      },
       select: { id: true, name: true, email: true, role: true, phone: true, zone: true, isActive: true, createdAt: true },
       orderBy: { name: 'asc' },
     });
   }
 
-  async findOne(id: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id },
+  async findOne(id: string, organizationId?: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, organizationId: organizationId || undefined },
       select: { id: true, name: true, email: true, role: true, phone: true, zone: true, isActive: true, createdAt: true },
     });
     if (!user) throw new NotFoundException('User not found');
     return user;
   }
 
-  async findWorkers() {
+  async findWorkers(organizationId?: string) {
     return this.prisma.user.findMany({
-      where: { role: 'WORKER', isActive: true },
+      where: { role: 'WORKER', isActive: true, organizationId: organizationId || undefined },
       select: { id: true, name: true, email: true, phone: true, zone: true },
       orderBy: { name: 'asc' },
     });
   }
 
-  async deactivate(id: string) {
+  async updateRole(id: string, role: string, organizationId?: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, organizationId: organizationId || undefined },
+    });
+    if (!user) throw new NotFoundException('User not found in your organization');
+
+    return this.prisma.user.update({
+      where: { id },
+      data: { role: role as any },
+      select: { id: true, name: true, email: true, role: true },
+    });
+  }
+
+  async deactivate(id: string, organizationId?: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, organizationId: organizationId || undefined },
+    });
+    if (!user) throw new NotFoundException('User not found in your organization');
+
     return this.prisma.user.update({ where: { id }, data: { isActive: false } });
   }
 }

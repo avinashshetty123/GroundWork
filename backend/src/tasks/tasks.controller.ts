@@ -17,28 +17,28 @@ export class TasksController {
     if (req.user.role === 'WORKER') {
       return this.tasksService.getWorkerTasks(req.user.id);
     }
-    return this.tasksService.getAllTasks({ status, workerId });
+    return this.tasksService.getAllTasks({ status, workerId, organizationId: req.user.organizationId });
   }
 
   // Supervisor/Admin: Get analytics
   @Roles('ADMIN', 'SUPERVISOR')
   @Get('stats')
-  getStats() {
-    return this.tasksService.getStats();
+  getStats(@Request() req: any) {
+    return this.tasksService.getStats(req.user.organizationId);
   }
 
   // Supervisor/Admin: Create a task
   @Roles('ADMIN', 'SUPERVISOR')
   @Post()
   create(@Body() dto: CreateTaskDto, @Request() req: any) {
-    return this.tasksService.create(dto, req.user.id);
+    return this.tasksService.create(dto, req.user.id, req.user.organizationId);
   }
 
   // Supervisor/Admin: Assign a task to a worker
   @Roles('ADMIN', 'SUPERVISOR')
   @Patch(':id/assign')
   assign(@Param('id') id: string, @Body() dto: AssignTaskDto, @Request() req: any) {
-    return this.tasksService.assign(id, dto, req.user.id);
+    return this.tasksService.assign(id, dto, req.user.id, req.user.organizationId);
   }
 
   // All: Get task detail

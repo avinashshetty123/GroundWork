@@ -11,34 +11,103 @@ export class TasksService {
 
   // ── CREATE TASK ──────────────────────────────────────────────────────────────
 
-  async create(dto: CreateTaskDto, createdById: string) {
-    const issue = await this.prisma.issue.findUnique({ where: { id: dto.issueId } });
-    if (!issue) throw new NotFoundException('Issue not found');
+  async create(dto: CreateTaskDto, createdById: string, organizationId?: string) {
+    const taskData = {
+      title: dto.title,
+      description: dto.description,
+      category: dto.category,
+      latitude: dto.latitude,
+      longitude: dto.longitude,
+      checklist: dto.checklist,
+      priority: dto.priority || 3,
+      dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
+      createdById,
+      status: 'CREATED' as const,
+    };
 
-    const task = await this.prisma.task.create({
-      data: {
-        issueId: dto.issueId,
-        title: dto.title,
-        description: dto.description,
-        category: dto.category,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
-        checklist: dto.checklist,
-        priority: dto.priority || 3,
-        dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
-        createdById,
-        status: 'CREATED',
-      },
-      include: { issue: { select: { id: true, title: true } } },
+    const task = await this.prisma.$transaction(async (tx) => {
+      let issueId = dto.issueId;
+      if (!issueId) {
+        if (!dto.issueTitle || !dto.issueCategoryId) {
+          throw new BadRequestException('Provide either issueId or issueTitle + issueCategoryId');
+        }
+
+        const issue = await tx.issue.create({
+          data: {
+            title: dto.issueTitle,
+            description: dto.issueDescription,
+            categoryId: dto.issueCategoryId,
+            latitude: dto.issueLatitude ?? dto.latitude,
+            longitude: dto.issueLongitude ?? dto.longitude,
+            address: dto.issueAddress,
+            zone: dto.issueZone,
+            severity: dto.issueSeverity || 3,
+            createdById,
+          },
+        });
+        issueId = issue.id;
+      } else {
+        const issue = await tx.issue.findUnique({ where: { id: issueId } });
+        if (!issue) throw new NotFoundException('Issue not found');
+      }
+
+      if (!issueId) {
+        throw new BadRequestException('Unable to resolve issue for task creation');
+      }
+
+      const worker = dto.workerId
+        ? await tx.user.findUnique({ where: { id: dto.workerId } })
+        : null;
+      if (dto.workerId && (!worker || worker.role !== 'WORKER' || !worker.isActive)) {
+        throw new BadRequestException('Worker not found or inactive');
+      }
+      if (worker && organizationId && worker.organizationId !== organizationId) {
+        throw new BadRequestException('Worker does not belong to your organization');
+      }
+
+      const createdTask = await tx.task.create({
+        data: {
+          ...taskData,
+          issueId,
+          workerId: dto.workerId || null,
+          supervisorId: createdById,
+          status: dto.workerId ? 'ASSIGNED' : 'CREATED',
+          assignedAt: dto.workerId ? new Date() : null,
+        },
+      });
+
+      await tx.taskEvent.create({
+        data: {
+          taskId: createdTask.id,
+          actorId: createdById,
+          eventType: 'STATUS_CHANGE',
+          previousStatus: null,
+          currentStatus: createdTask.status,
+          notes: dto.workerId ? 'Task created and assigned' : 'Task created',
+        },
+      });
+
+      if (dto.workerId) {
+        await tx.notification.create({
+          data: {
+            userId: dto.workerId,
+            taskId: createdTask.id,
+            type: 'TASK_ASSIGNED',
+            title: 'New Task Assigned',
+            body: createdTask.title,
+          },
+        });
+      }
+
+      return createdTask;
     });
 
-    await this.createEvent(task.id, createdById, 'STATUS_CHANGE', null, 'CREATED', 'Task created');
     return this.formatTask(task);
   }
 
   // ── ASSIGN TASK ──────────────────────────────────────────────────────────────
 
-  async assign(taskId: string, dto: AssignTaskDto, supervisorId: string) {
+  async assign(taskId: string, dto: AssignTaskDto, supervisorId: string, organizationId?: string) {
     const task = await this.getTaskOrThrow(taskId);
     if (!isValidTransition(task.status, 'ASSIGNED', 'SUPERVISOR')) {
       throw new BadRequestException(`Cannot assign task from status ${task.status}`);
@@ -46,6 +115,9 @@ export class TasksService {
 
     const worker = await this.prisma.user.findUnique({ where: { id: dto.workerId } });
     if (!worker || worker.role !== 'WORKER') throw new NotFoundException('Worker not found');
+    if (organizationId && worker.organizationId !== organizationId) {
+      throw new BadRequestException('Worker does not belong to your organization');
+    }
 
     const updated = await this.prisma.task.update({
       where: { id: taskId },
@@ -79,11 +151,19 @@ export class TasksService {
 
   // ── GET ALL TASKS (Supervisor/Admin) ─────────────────────────────────────────
 
-  async getAllTasks(filter?: { status?: string; workerId?: string; zone?: string }) {
+  async getAllTasks(filter?: { status?: string; workerId?: string; zone?: string; organizationId?: string }) {
     const tasks = await this.prisma.task.findMany({
       where: {
         ...(filter?.status ? { status: filter.status as any } : {}),
         ...(filter?.workerId ? { workerId: filter.workerId } : {}),
+        ...(filter?.zone ? { issue: { zone: filter.zone } } : {}),
+        ...(filter?.organizationId ? {
+          OR: [
+            { worker: { organizationId: filter.organizationId } },
+            { supervisor: { organizationId: filter.organizationId } },
+            { createdBy: { organizationId: filter.organizationId } },
+          ],
+        } : {}),
       },
       include: {
         worker: { select: { id: true, name: true, email: true } },
@@ -249,13 +329,34 @@ export class TasksService {
 
   // ── SUPERVISOR ANALYTICS ─────────────────────────────────────────────────────
 
-  async getStats() {
+  async getStats(organizationId?: string) {
+    const whereOrg = organizationId
+      ? {
+          OR: [
+            { worker: { organizationId } },
+            { supervisor: { organizationId } },
+            { createdBy: { organizationId } },
+          ],
+        }
+      : {};
+
     const [total, open, resolved, overdue] = await Promise.all([
-      this.prisma.task.count(),
-      this.prisma.task.count({ where: { status: { notIn: ['VERIFIED', 'CANCELLED'] } } }),
-      this.prisma.task.count({ where: { status: { in: ['RESOLVED', 'VERIFIED'] } } }),
+      this.prisma.task.count({ where: whereOrg }),
       this.prisma.task.count({
         where: {
+          ...whereOrg,
+          status: { notIn: ['VERIFIED', 'CANCELLED'] },
+        },
+      }),
+      this.prisma.task.count({
+        where: {
+          ...whereOrg,
+          status: { in: ['RESOLVED', 'VERIFIED'] },
+        },
+      }),
+      this.prisma.task.count({
+        where: {
+          ...whereOrg,
           dueAt: { lt: new Date() },
           status: { notIn: ['VERIFIED', 'CANCELLED', 'RESOLVED'] },
         },
@@ -263,9 +364,50 @@ export class TasksService {
     ]);
 
     const byStatus = await this.prisma.task.groupBy({
+      where: whereOrg,
       by: ['status'],
       _count: { id: true },
     });
+
+    // Worker Leaderboard
+    const completedTasks = await this.prisma.task.findMany({
+      where: {
+        ...whereOrg,
+        status: { in: ['RESOLVED', 'VERIFIED'] },
+        workerId: { not: null },
+      },
+      include: {
+        worker: { select: { id: true, name: true } },
+      },
+    });
+
+    const workerStats: Record<string, { name: string; completed: number; onTime: number; totalDurationMs: number }> = {};
+    for (const t of completedTasks) {
+      if (!t.workerId || !t.worker) continue;
+      if (!workerStats[t.workerId]) {
+        workerStats[t.workerId] = { name: t.worker.name, completed: 0, onTime: 0, totalDurationMs: 0 };
+      }
+      const stats = workerStats[t.workerId];
+      stats.completed += 1;
+
+      if (t.dueAt && t.resolvedAt && t.resolvedAt <= t.dueAt) {
+        stats.onTime += 1;
+      } else if (!t.dueAt) {
+        stats.onTime += 1;
+      }
+
+      if (t.startedAt && t.resolvedAt) {
+        stats.totalDurationMs += (t.resolvedAt.getTime() - t.startedAt.getTime());
+      }
+    }
+
+    const workerLeaderboard = Object.entries(workerStats).map(([id, info]) => ({
+      id,
+      name: info.name,
+      completed: info.completed,
+      onTimeRate: info.completed > 0 ? Math.round((info.onTime / info.completed) * 100) : 100,
+      avgTimeHours: info.completed > 0 ? parseFloat(((info.totalDurationMs / info.completed) / (1000 * 60 * 60)).toFixed(1)) : 0,
+    })).sort((a, b) => b.completed - a.completed);
 
     return {
       total,
@@ -273,6 +415,7 @@ export class TasksService {
       resolved,
       overdue,
       byStatus: byStatus.map((s) => ({ status: s.status, count: s._count.id })),
+      workerLeaderboard,
     };
   }
 
@@ -300,6 +443,8 @@ export class TasksService {
       assignedAt: task.assignedAt?.toISOString() || null,
       updatedAt: task.updatedAt?.toISOString() || null,
       dueAt: task.dueAt?.toISOString() || null,
+      workerId: task.workerId || null,
+      supervisorId: task.supervisorId || null,
     };
   }
 

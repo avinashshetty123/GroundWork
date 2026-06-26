@@ -1,4 +1,5 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength, IsOptional, IsEnum } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength, IsOptional } from 'class-validator';
+import { Role } from '@prisma/client';
 
 export class LoginDto {
   @IsEmail()
@@ -22,14 +23,22 @@ export class RegisterDto {
   password: string;
 
   @IsOptional()
-  @IsEnum(['ADMIN', 'SUPERVISOR', 'WORKER'])
-  role?: string;
+  @IsString()
+  role?: Role;
 
   @IsOptional()
   phone?: string;
 
   @IsOptional()
   zone?: string;
+
+  @IsOptional()
+  @IsString()
+  organizationId?: string;
+
+  @IsOptional()
+  @IsString()
+  organizationName?: string;
 }
 
 export class RefreshTokenDto {

@@ -11,10 +11,14 @@ import { IssuesModule } from './issues/issues.module';
 import { TasksModule } from './tasks/tasks.module';
 import { EvidenceModule } from './evidence/evidence.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { OrganizationsModule } from './organizations/organizations.module';
+import { MessagesModule } from './messages/messages.module';
 import { JwtAuthGuard } from './common/jwt-auth.guard';
 import { RolesGuard } from './common/roles.guard';
+import { HealthController } from './health.controller';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ServeStaticModule.forRootAsync({
@@ -34,6 +38,8 @@ import { RolesGuard } from './common/roles.guard';
     TasksModule,
     EvidenceModule,
     NotificationsModule,
+    OrganizationsModule,
+    MessagesModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

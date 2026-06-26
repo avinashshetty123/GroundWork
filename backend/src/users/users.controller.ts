@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, Patch, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, Patch, Body, UseGuards, Request } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { RolesGuard, Roles } from '../common/roles.guard';
@@ -10,25 +10,31 @@ export class UsersController {
 
   @Roles('ADMIN', 'SUPERVISOR')
   @Get()
-  findAll(@Query('role') role?: string) {
-    return this.usersService.findAll(role);
+  findAll(@Request() req, @Query('role') role?: string) {
+    return this.usersService.findAll(req.user.organizationId, role);
   }
 
   @Roles('ADMIN', 'SUPERVISOR')
   @Get('workers')
-  findWorkers() {
-    return this.usersService.findWorkers();
+  findWorkers(@Request() req) {
+    return this.usersService.findWorkers(req.user.organizationId);
   }
 
   @Roles('ADMIN', 'SUPERVISOR')
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.usersService.findOne(id);
+  findOne(@Param('id') id: string, @Request() req) {
+    return this.usersService.findOne(id, req.user.organizationId);
+  }
+
+  @Roles('ADMIN')
+  @Patch(':id/role')
+  updateRole(@Param('id') id: string, @Body('role') role: string, @Request() req) {
+    return this.usersService.updateRole(id, role, req.user.organizationId);
   }
 
   @Roles('ADMIN')
   @Patch(':id/deactivate')
-  deactivate(@Param('id') id: string) {
-    return this.usersService.deactivate(id);
+  deactivate(@Param('id') id: string, @Request() req) {
+    return this.usersService.deactivate(id, req.user.organizationId);
   }
 }

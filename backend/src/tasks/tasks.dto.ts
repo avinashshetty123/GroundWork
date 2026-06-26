@@ -1,9 +1,41 @@
-import { IsNotEmpty, IsString, IsNumber, IsOptional, IsArray, IsEnum, IsDateString } from 'class-validator';
+import { IsNotEmpty, IsString, IsNumber, IsOptional, IsArray, IsDateString } from 'class-validator';
 
 export class CreateTaskDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  issueId: string;
+  issueId?: string;
+
+  @IsOptional()
+  @IsString()
+  issueTitle?: string;
+
+  @IsOptional()
+  @IsString()
+  issueDescription?: string;
+
+  @IsOptional()
+  @IsString()
+  issueCategoryId?: string;
+
+  @IsOptional()
+  @IsNumber()
+  issueLatitude?: number;
+
+  @IsOptional()
+  @IsNumber()
+  issueLongitude?: number;
+
+  @IsOptional()
+  @IsString()
+  issueAddress?: string;
+
+  @IsOptional()
+  @IsString()
+  issueZone?: string;
+
+  @IsOptional()
+  @IsNumber()
+  issueSeverity?: number;
 
   @IsString()
   @IsNotEmpty()
@@ -32,6 +64,10 @@ export class CreateTaskDto {
   @IsOptional()
   @IsDateString()
   dueAt?: string;
+
+  @IsOptional()
+  @IsString()
+  workerId?: string;
 }
 
 export class AssignTaskDto {
