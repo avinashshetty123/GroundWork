@@ -1,0 +1,207 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SUPERVISOR
+  WORKER
+}
+
+enum TaskStatus {
+  CREATED
+  ASSIGNED
+  ACCEPTED
+  EN_ROUTE
+  ARRIVED
+  IN_PROGRESS
+  BLOCKED
+  ESCALATED
+  RESOLVED
+  VERIFIED
+  REOPENED
+  CANCELLED
+}
+
+enum EvidenceTag {
+  BEFORE
+  AFTER
+  SUPPORTING
+}
+
+enum OperationType {
+  CHECK_IN
+  UPDATE_STATUS
+  SUBMIT_CHECKLIST
+  ADD_NOTE
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(WORKER)
+  phone        String?
+  zone         String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  assignedTasks  Task[]       @relation("AssignedWorker")
+  supervisedTasks Task[]      @relation("SupervisorUser")
+  createdIssues  Issue[]
+  taskEvents     TaskEvent[]
+  notifications  Notification[]
+  createdTasks   Task[]       @relation("CreatedByUser")
+
+  @@map("users")
+}
+
+model IssueCategory {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  icon        String?
+  createdAt   DateTime @default(now())
+
+  issues Issue[]
+
+  @@map("issue_categories")
+}
+
+model Issue {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  categoryId  String
+  latitude    Float
+  longitude   Float
+  address     String?
+  zone        String?
+  severity    Int      @default(3) // 1-5
+  reportedBy  String?  // citizen name/contact if not user
+  createdById String?
+  isHotspot   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category  IssueCategory @relation(fields: [categoryId], references: [id])
+  createdBy User?         @relation(fields: [createdById], references: [id])
+  tasks     Task[]
+
+  @@map("issues")
+}
+
+model Task {
+  id           String     @id @default(uuid())
+  issueId      String
+  title        String
+  description  String?
+  category     String
+  status       TaskStatus @default(CREATED)
+  latitude     Float
+  longitude    Float
+  checklist    String?    // JSON array
+  priority     Int        @default(3) // 1-5
+  dueAt        DateTime?
+  workerId     String?
+  supervisorId String?
+  createdById  String?
+  version      Int        @default(1)
+  assignedAt   DateTime?
+  startedAt    DateTime?
+  resolvedAt   DateTime?
+  verifiedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  issue      Issue     @relation(fields: [issueId], references: [id])
+  worker     User?     @relation("AssignedWorker", fields: [workerId], references: [id])
+  supervisor User?     @relation("SupervisorUser", fields: [supervisorId], references: [id])
+  createdBy  User?     @relation("CreatedByUser", fields: [createdById], references: [id])
+
+  events        TaskEvent[]
+  evidence      Evidence[]
+  notifications Notification[]
+  escalations   Escalation[]
+
+  @@map("tasks")
+}
+
+model TaskEvent {
+  id             String     @id @default(uuid())
+  taskId         String
+  actorId        String
+  eventType      String     // 'STATUS_CHANGE', 'CHECK_IN', 'EVIDENCE_ADDED', 'NOTE_ADDED', 'ESCALATED'
+  previousStatus TaskStatus?
+  currentStatus  TaskStatus?
+  notes          String?
+  checklist      String?    // JSON snapshot of checklist state
+  latitude       Float?
+  longitude      Float?
+  accuracy       Float?
+  idempotencyKey String?    @unique
+  createdAt      DateTime   @default(now())
+
+  task  Task @relation(fields: [taskId], references: [id])
+  actor User @relation(fields: [actorId], references: [id])
+
+  evidence Evidence[]
+
+  @@map("task_events")
+}
+
+model Evidence {
+  id          String      @id @default(uuid())
+  taskId      String
+  taskEventId String?
+  tag         EvidenceTag
+  fileUrl     String
+  fileName    String
+  mimeType    String      @default("image/jpeg")
+  fileSizeKb  Int?
+  latitude    Float?
+  longitude   Float?
+  uploadedAt  DateTime    @default(now())
+
+  task      Task       @relation(fields: [taskId], references: [id])
+  taskEvent TaskEvent? @relation(fields: [taskEventId], references: [id])
+
+  @@map("evidence")
+}
+
+model Escalation {
+  id         String   @id @default(uuid())
+  taskId     String
+  reason     String
+  raisedById String
+  resolvedAt DateTime?
+  resolution String?
+  createdAt  DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id])
+
+  @@map("escalations")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  taskId    String?
+  type      String   // 'TASK_ASSIGNED', 'TASK_REOPENED', 'ESCALATION', 'OVERDUE'
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User  @relation(fields: [userId], references: [id])
+  task Task? @relation(fields: [taskId], references: [id])
+
+  @@map("notifications")
+}
