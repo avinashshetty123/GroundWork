@@ -23,12 +23,28 @@ if (__DEV__) {
   });
 }
 
-// Attach Bearer token to every request
+const PUBLIC_ENDPOINTS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/refresh',
+  '/citizen',        // POST /citizen, GET /citizen/categories, GET /citizen/status, GET /citizen/track/:id
+  '/health',
+];
+
+function isPublicUrl(url?: string) {
+  if (!url) return false;
+  const path = url.startsWith('/') ? url : `/${url}`;
+  return PUBLIC_ENDPOINTS.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
+}
+
+// Attach Bearer token only for protected endpoints
 api.interceptors.request.use(
   async (config) => {
-    const token = await secureStorage.getItem(ACCESS_TOKEN_KEY);
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
+    if (!isPublicUrl(String(config.url))) {
+      const token = await secureStorage.getItem(ACCESS_TOKEN_KEY);
+      if (token && config.headers) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
     }
     return config;
   },

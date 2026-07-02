@@ -111,9 +111,13 @@ export default function ChatScreen() {
   };
 
   useEffect(() => {
-    void loadConversations();
-    void loadAvailableUsers();
-  }, []);
+    // Avoid depending on implicit closure values; keep calls stable by using the currentUser value.
+    void (async () => {
+      await loadConversations();
+      await loadAvailableUsers();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser?.id]);
 
   if (loading) {
     return (

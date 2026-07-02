@@ -1,66 +1,110 @@
-import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { useAuthStore } from '../store/authStore';
+import { Slot, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useMemo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useAuthStore } from "../store/authStore";
 
-const TAB_LABEL: Record<string, string> = {
-  index: 'Tasks',
-  map: 'Map',
-  chat: 'Reporting',
-  dashboard: 'Stats',
-  organization: 'Org',
-  profile: 'Profile',
-};
+type NavKey = "tasks" | "map" | "chat" | "dashboard" | "sync" | "profile";
 
 export default function AppTabs() {
+  const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const isAdminOrSupervisor = user?.role === 'ADMIN' || user?.role === 'SUPERVISOR';
+
+  const isAdminOrSupervisor =
+    user?.role === "ADMIN" || user?.role === "SUPERVISOR";
+
+  const navItems = useMemo(
+    () =>
+      [
+        {
+          key: "tasks" as const,
+          label: "Tasks",
+          route: "/",
+          icon: "clipboard" as const,
+        },
+        {
+          key: "map" as const,
+          label: "Map",
+          route: "/map",
+          icon: "map" as const,
+        },
+        {
+          key: "chat" as const,
+          label: "Chat",
+          route: "/chat",
+          icon: "chatbubbles" as const,
+        },
+        {
+          key: "dashboard" as const,
+          label: "Analytics",
+          route: "/dashboard",
+          icon: "bar-chart" as const,
+          hidden: !isAdminOrSupervisor,
+        },
+        {
+          key: "sync" as const,
+          label: "Sync",
+          route: "/sync",
+          icon: "sync" as const,
+        },
+        {
+          key: "profile" as const,
+          label: "Profile",
+          route: "/profile",
+          icon: "person" as const,
+        },
+      ].filter((i) => !i.hidden),
+    [isAdminOrSupervisor],
+  );
 
   return (
-    <Tabs
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarShowLabel: true,
-        tabBarIcon: ({ focused, color, size }) => {
-          let iconName: keyof typeof Ionicons.glyphMap = 'help-circle';
+    <View style={styles.shell}>
+      <View style={styles.contentWrap}>
+        <Slot />
+      </View>
 
-          if (route.name === 'index') {
-            iconName = focused ? 'clipboard' : 'clipboard-outline';
-          } else if (route.name === 'map') {
-            iconName = focused ? 'map' : 'map-outline';
-          } else if (route.name === 'chat') {
-            iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
-          } else if (route.name === 'dashboard') {
-            iconName = focused ? 'bar-chart' : 'bar-chart-outline';
-          } else if (route.name === 'organization') {
-            iconName = focused ? 'business' : 'business-outline';
-          } else if (route.name === 'profile') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
-
-          return <Ionicons name={iconName} size={size - 2} color={color} />;
-        },
-        tabBarActiveTintColor: '#1D6AFF',
-        tabBarInactiveTintColor: '#5E728C',
-        tabBarStyle: {
-          backgroundColor: '#08101C',
-          borderTopColor: '#182334',
-          borderTopWidth: 1,
-          height: 64,
-          paddingBottom: 6,
-          paddingTop: 6,
-        },
-        tabBarLabelStyle: {
-          fontSize: 10,
-          fontWeight: '700',
-        },
-      })}
-    >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="map" />
-      <Tabs.Screen name="chat" />
-      {isAdminOrSupervisor ? <Tabs.Screen name="dashboard" /> : <Tabs.Screen name="dashboard" options={{ href: null }} />}
-      <Tabs.Screen name="organization" />
-      <Tabs.Screen name="profile" />
-    </Tabs>
+      <View style={styles.bottomBar} pointerEvents="box-none">
+        {navItems.map((item) => (
+          <Pressable
+            key={item.key}
+            style={styles.navItem}
+            onPress={() => router.push(item.route as any)}
+          >
+            <Ionicons name={item.icon as any} size={22} color="#E8EDF5" />
+            <Text style={styles.navLabel}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  shell: { flex: 1, backgroundColor: "#050A14" },
+  contentWrap: { flex: 1, paddingBottom: 72 },
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 64,
+    backgroundColor: "#08101C",
+    borderTopColor: "#182334",
+    borderTopWidth: 1,
+    paddingBottom: 6,
+    paddingTop: 6,
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+  },
+  navItem: {
+    alignItems: "center",
+    gap: 4,
+    flex: 1,
+  },
+  navLabel: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#E8EDF5",
+  },
+});

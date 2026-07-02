@@ -3,6 +3,7 @@ import { IssuesService } from './issues.service';
 import { CreateIssueDto } from './issues.dto';
 import { JwtAuthGuard } from '../common/jwt-auth.guard';
 import { RolesGuard, Roles } from '../common/roles.guard';
+import {Public} from '../common/roles.guard'
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('issues')
@@ -20,8 +21,15 @@ export class IssuesController {
   }
 
   @Get('categories')
+  @Public()
   getCategories() {
     return this.issuesService.getCategories();
+  }
+
+  @Roles('ADMIN', 'SUPERVISOR')
+  @Get('citizen')
+  findCitizenIssues() {
+    return this.issuesService.findCitizenIssues();
   }
 
   @Roles('ADMIN')

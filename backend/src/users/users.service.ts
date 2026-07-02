@@ -28,8 +28,16 @@ export class UsersService {
   async findWorkers(organizationId?: string) {
     return this.prisma.user.findMany({
       where: { role: 'WORKER', isActive: true, organizationId: organizationId || undefined },
-      select: { id: true, name: true, email: true, phone: true, zone: true },
+      select: { id: true, name: true, email: true, phone: true, zone: true, lastLat: true, lastLng: true, lastSeenAt: true },
       orderBy: { name: 'asc' },
+    });
+  }
+
+  async updateLocation(userId: string, lat: number, lng: number) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { lastLat: lat, lastLng: lng, lastSeenAt: new Date() },
+      select: { id: true, lastLat: true, lastLng: true, lastSeenAt: true },
     });
   }
 

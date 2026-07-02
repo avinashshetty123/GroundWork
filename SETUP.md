@@ -3,17 +3,16 @@
 GroundWork is a field operations and verification MVP:
 
 - `backend`: NestJS + Prisma + PostgreSQL API
-- `frotend`: Expo React Native app with offline task sync, evidence capture, and OpenStreetMap views
+- `frontend`: Expo React Native app with offline task sync, evidence capture, and OpenStreetMap views
 
 ## Local Backend
 
 ```bash
 cd backend
 npm install
-copy .env.example .env
+cp .env.example .env      # Windows: copy .env.example .env
 npx prisma db push
-npm run seed
-npm run dev
+npm run dev               # seed runs automatically via start.sh in prod
 ```
 
 Local API: `http://localhost:3000/api`
@@ -30,13 +29,13 @@ Seed users all use password `password123`:
 ## Local Expo App
 
 ```bash
-cd frotend
+cd frontend
 npm install
-copy .env.example .env
+cp .env.example .env      # Windows: copy .env.example .env
 npx expo start -c
 ```
 
-Set `EXPO_PUBLIC_API_URL` in `frotend/.env`:
+Set `EXPO_PUBLIC_API_URL` in `frontend/.env`:
 
 ```env
 # Android emulator
@@ -77,8 +76,10 @@ Recommended Render settings:
 ```text
 Root Directory: backend
 Build Command: npm install && npx prisma generate && npm run build
-Start Command: npx prisma migrate deploy && node dist/main.js
+Start Command: ./start.sh
 ```
+
+> `start.sh` runs `prisma migrate deploy`, seeds the DB (idempotent upserts), then starts `node dist/main.js`.
 
 Environment variables go in Render Web Service settings. Start from `backend/.env.example`:
 
@@ -113,17 +114,14 @@ Keep `APP_URL` set in production because Nominatim expects a real identifying us
 
 ## Expo Production Build
 
-Point the mobile app at the deployed backend:
-
-```env
-EXPO_PUBLIC_API_URL=https://your-backend.onrender.com/api
-```
+Point the mobile app at the deployed backend by updating `EXPO_PUBLIC_API_URL` in `frontend/eas.json` under the `preview` and `production` profiles.
 
 Then build:
 
 ```bash
-cd frotend
-npx eas build --platform android --profile preview
+cd frontend
+npx eas build --platform android --profile preview   # APK for direct install
+npx eas build --platform android --profile production # Play Store
 ```
 
 ## Main API Endpoints

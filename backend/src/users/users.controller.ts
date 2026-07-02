@@ -8,6 +8,23 @@ import { RolesGuard, Roles } from '../common/roles.guard';
 export class UsersController {
   constructor(private usersService: UsersService) {}
 
+  // Worker: push current GPS location (called on app open + periodic)
+  @Patch('me/location')
+  updateMyLocation(
+    @Request() req: any,
+    @Body('latitude') latitude: number,
+    @Body('longitude') longitude: number,
+  ) {
+    return this.usersService.updateLocation(req.user.id, latitude, longitude);
+  }
+
+  // Admin/Supervisor: get all workers with their last known location
+  @Roles('ADMIN', 'SUPERVISOR')
+  @Get('workers/locations')
+  getWorkerLocations(@Request() req: any) {
+    return this.usersService.findWorkers(req.user.organizationId);
+  }
+
   @Roles('ADMIN', 'SUPERVISOR')
   @Get()
   findAll(@Request() req, @Query('role') role?: string) {

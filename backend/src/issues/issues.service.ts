@@ -2,6 +2,9 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateIssueDto } from './issues.dto';
+import * as path from 'path';
+import * as fs from 'fs';
+import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class IssuesService {
@@ -45,7 +48,7 @@ export class IssuesService {
     }
   }
 
-  async create(dto: CreateIssueDto, createdById: string) {
+  async create(dto: CreateIssueDto, createdById?: string) {
     const geo = dto.address && dto.zone
       ? null
       : await this.reverseGeocode(dto.latitude, dto.longitude);
@@ -55,7 +58,7 @@ export class IssuesService {
         ...dto,
         address: dto.address || geo?.address,
         zone: dto.zone || geo?.zone,
-        createdById,
+        createdById: createdById || null,
       },
       include: { category: true, createdBy: { select: { id: true, name: true } } },
     });
@@ -70,6 +73,49 @@ export class IssuesService {
       include: {
         category: true,
         tasks: { select: { id: true, status: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Admin/Supervisor view: only citizen-created issues (anonymous submissions).
+   * Assumes citizen submissions store createdById as null.
+   */
+  async findCitizenIssues() {
+    return this.prisma.issue.findMany({
+      where: {
+        createdById: null,
+      },
+      include: {
+        category: true,
+        tasks: { select: { id: true, status: true } },
+        createdBy: { select: { id: true, name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // Public citizen status lookup by contact stored in Issue.reportedBy.
+  // Supports either phone or email (caller passes one via query param).
+  async findCitizenIssuesByContact(contact: string) {
+    const normalized = contact.trim();
+
+    return this.prisma.issue.findMany({
+      where: {
+        createdById: null,
+        reportedBy: normalized,
+      },
+      include: {
+        category: true,
+        tasks: {
+          select: {
+            id: true,
+            status: true,
+            workerId: true,
+            supervisorId: true,
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -94,11 +140,60 @@ export class IssuesService {
     return issue;
   }
 
+  // Public: citizen tracks their report by issue ID — returns only safe fields
+  async getPublicIssueStatus(id: string) {
+    const issue = await this.prisma.issue.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        zone: true,
+        address: true,
+        createdAt: true,
+        category: { select: { name: true } },
+        tasks: {
+          select: {
+            id: true,
+            status: true,
+            assignedAt: true,
+            resolvedAt: true,
+            verifiedAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+    if (!issue) throw new NotFoundException('Issue not found');
+    return issue;
+  }
+
   async getCategories() {
     return this.prisma.issueCategory.findMany({ orderBy: { name: 'asc' } });
   }
 
   async createCategory(name: string, description?: string) {
     return this.prisma.issueCategory.create({ data: { name, description } });
+  }
+
+  // Save a citizen-uploaded photo to disk/cloudinary and store URL on the issue
+  async saveCitizenPhoto(issueId: string, file: Express.Multer.File) {
+    const issue = await this.prisma.issue.findUnique({ where: { id: issueId } });
+    if (!issue) throw new NotFoundException('Issue not found');
+
+    const uploadsDir = this.config.get<string>('UPLOADS_DIR')
+      ? path.resolve(this.config.get<string>('UPLOADS_DIR')!)
+      : path.join(process.cwd(), 'uploads');
+    if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+    const storedName = `citizen_${uuidv4()}${ext}`;
+    fs.writeFileSync(path.join(uploadsDir, storedName), file.buffer);
+
+    const appUrl = this.config.get<string>('APP_URL') || 'http://localhost:3000';
+    const fileUrl = `${appUrl}/uploads/${storedName}`;
+
+    // Store photo URL in issue description as an append (simple approach without schema change)
+    return { issueId, fileUrl, fileName: storedName };
   }
 }

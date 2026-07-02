@@ -139,13 +139,29 @@ export class TasksService {
   // ── GET TASKS FOR WORKER ─────────────────────────────────────────────────────
 
   async getWorkerTasks(workerId: string) {
+    // Ensure org-scoped behavior:
+    // - Worker can only see tasks belonging to their organization.
+    // - This prevents "tasks are shown to all" when org filtering is expected by the UI.
+    const worker = await this.prisma.user.findUnique({
+      where: { id: workerId },
+      select: { id: true, organizationId: true },
+    });
+
+    if (!worker) return [];
+
     const tasks = await this.prisma.task.findMany({
       where: {
         workerId,
         status: { notIn: ['VERIFIED', 'CANCELLED'] },
+        OR: [
+          { worker: { organizationId: worker.organizationId } },
+          { supervisor: { organizationId: worker.organizationId } },
+          { createdBy: { organizationId: worker.organizationId } },
+        ],
       },
       orderBy: [{ priority: 'desc' }, { assignedAt: 'asc' }],
     });
+
     return tasks.map(this.formatTask);
   }
 

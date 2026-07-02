@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
+import {Public} from './common/roles.guard'
 
 @Controller('health')
+@Public()
 export class HealthController {
   @Get()
   getHealth() {

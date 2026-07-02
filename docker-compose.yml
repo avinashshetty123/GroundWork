@@ -1,0 +1,66 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  GroundWork — local dev stack
+#  Usage:
+#    docker compose up --build     # first run
+#    docker compose up             # subsequent runs
+#    docker compose down -v        # tear down + wipe volumes
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: groundwork-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB:       groundwork
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: groundwork-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    volumes:
+      - uploads:/app/uploads
+    environment:
+      NODE_ENV:    production
+      PORT:        3000
+      APP_NAME:    GroundWork
+      APP_URL:     http://localhost:3000
+      CORS_ORIGIN: "*"
+
+      DATABASE_URL: postgresql://postgres:postgrespassword@postgres:5432/groundwork?schema=public
+
+      JWT_SECRET:             groundwork-docker-jwt-secret-change-in-prod
+      JWT_REFRESH_SECRET:     groundwork-docker-refresh-secret-change-in-prod
+      JWT_EXPIRES_IN:         15m
+      JWT_REFRESH_EXPIRES_IN: 30d
+
+      UPLOADS_DIR:                 /app/uploads
+      OSM_REVERSE_GEOCODE_ENABLED: "true"
+
+      CLOUDINARY_CLOUD_NAME:  ""
+      CLOUDINARY_API_KEY:     ""
+      CLOUDINARY_API_SECRET:  ""
+      CLOUDINARY_FOLDER:      groundwork/evidence
+
+volumes:
+  pgdata:
+  uploads:

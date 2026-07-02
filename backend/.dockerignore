@@ -5,3 +5,7 @@ uploads
 *.log
 .git
 .gitignore
+hardhat/node_modules
+hardhat/.cache
+hardhat/artifacts
+hardhat/cache
