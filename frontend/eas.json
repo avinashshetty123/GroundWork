@@ -16,13 +16,13 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://groundwork-api.onrender.com/api"
+        "EXPO_PUBLIC_API_URL": "https://groundwork-o2c9.onrender.com/api"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://groundwork-api.onrender.com/api"
+        "EXPO_PUBLIC_API_URL": "https://groundwork-o2c9.onrender.com/api"
       }
     }
   },

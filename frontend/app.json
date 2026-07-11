@@ -55,7 +55,7 @@
       ]
     ],
     "extra": {
-      "apiUrl": "https://groundwork-api.onrender.com/api",
+      "apiUrl": "https://groundwork-o2c9.onrender.com/api",
       "eas": {
         "projectId": "YOUR_EAS_PROJECT_ID"
       }
